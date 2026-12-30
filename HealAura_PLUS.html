@@ -443,7 +443,7 @@ body::before {
       <div class="top-title" id="currentFeature">AI Health Guide</div>
       <div class="status">
         <span class="status-dot"></span>
-        Personal workspace
+        Live web research enabled
       </div>
     </header>
 
@@ -481,13 +481,14 @@ body::before {
 
 </div>
 
+
 <script>
 const chat = document.getElementById("chat");
 const input = document.getElementById("userInput");
 const sendBtn = document.getElementById("sendBtn");
 const welcome = document.getElementById("welcome");
 
-function addMessage(text, sender) {
+function addMessage(text, sender, sources = []) {
   if (welcome) welcome.style.display = "none";
 
   const message = document.createElement("div");
@@ -505,88 +506,106 @@ function addMessage(text, sender) {
   content.textContent = text;
   message.appendChild(content);
 
+  if (sender === "ai" && sources.length) {
+    const sourceHeading = document.createElement("div");
+    sourceHeading.className = "message-label";
+    sourceHeading.style.marginTop = "12px";
+    sourceHeading.textContent = "SOURCES";
+    message.appendChild(sourceHeading);
+
+    const sourceList = document.createElement("div");
+    sourceList.style.display = "grid";
+    sourceList.style.gap = "6px";
+
+    sources.forEach(source => {
+      const link = document.createElement("a");
+      link.href = source.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = source.title || source.url;
+      link.style.color = "#c5a7ff";
+      link.style.textDecoration = "underline";
+      link.style.fontSize = "12px";
+      sourceList.appendChild(link);
+    });
+
+    message.appendChild(sourceList);
+  }
+
   chat.appendChild(message);
   chat.scrollTop = chat.scrollHeight;
 }
 
-function getReply(text) {
-  const t = text.toLowerCase();
-
-  if (/\b(hi|hello|hey)\b/.test(t)) {
-    return "Hello! Welcome to HealAura PLUS. What would you like to learn about today?";
-  }
-
-  if (t.includes("first aid")) {
-    return "I can explain general first-aid principles. If someone is seriously injured, unconscious, or having trouble breathing, contact emergency services and get help from a trusted adult.";
-  }
-
-  if (t.includes("study") || t.includes("schedule") || t.includes("plan")) {
-    return "Let's organise your tasks. Tell me what you need to complete and any deadlines you have, and I can help arrange a study plan.";
-  }
-
-  if (t.includes("stress") || t.includes("worried")) {
-    return "It can be difficult when things feel overwhelming. Would you like to talk about what's causing the stress, or would you prefer help organising your tasks?";
-  }
-
-  if (t.includes("medicine") || t.includes("tablet") || t.includes("medication")) {
-    return "I can explain general medicine information, but I can't decide which medicine or dose is right for you. Please check with a parent or guardian, pharmacist, or doctor before taking medication.";
-  }
-
-  if (t.includes("tired") || t.includes("cough") || t.includes("pain") || t.includes("sick")) {
-    return "I'm sorry you're feeling unwell. I can share general health information, but I can't diagnose symptoms. Please tell a trusted adult and consider speaking with a healthcare professional, especially if symptoms are getting worse.";
-  }
-
-  if (t.includes("help")) {
-    return "You can ask me about general health information, first aid, wellbeing, study planning, or organising tasks. You can type naturally.";
-  }
-
-  return "Thanks for sharing that. I can help with general health information, wellbeing, and productivity. Could you tell me a little more about what you'd like help with?";
-}
-
-function sendMessage() {
+async function sendMessage() {
   const text = input.value.trim();
-  if (!text) return;
+  if (!text || sendBtn.disabled) return;
 
   addMessage(text, "user");
   input.value = "";
+  sendBtn.disabled = true;
+  sendBtn.textContent = "Searching…";
 
-  setTimeout(() => {
-    addMessage(getReply(text), "ai");
-  }, 450);
+  const loading = document.createElement("div");
+  loading.className = "message ai-message";
+  loading.textContent = "HealAura is checking current information from trusted health sources…";
+  loading.id = "healaura-loading";
+  chat.appendChild(loading);
+  chat.scrollTop = chat.scrollHeight;
+
+  try {
+    const response = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text })
+    });
+
+    const data = await response.json();
+    if (!response.ok) {
+      throw new Error(data.error || "The request could not be completed.");
+    }
+
+    addMessage(data.answer, "ai", data.sources || []);
+  } catch (error) {
+    addMessage(
+      "I couldn't retrieve a reliable live answer right now. Please check your internet connection or try again later. " +
+      "For urgent health concerns, contact a healthcare professional or local emergency services.",
+      "ai"
+    );
+  } finally {
+    const loadingMessage = document.getElementById("healaura-loading");
+    if (loadingMessage) loadingMessage.remove();
+    sendBtn.disabled = false;
+    sendBtn.textContent = "Send ➤";
+    input.focus();
+  }
 }
 
 sendBtn.addEventListener("click", sendMessage);
-
 input.addEventListener("keydown", function(event) {
   if (event.key === "Enter") sendMessage();
 });
 
 /* SIDEBAR NAVIGATION */
-
 document.querySelectorAll(".nav-item").forEach(item => {
   item.addEventListener("click", () => {
     document.querySelectorAll(".nav-item").forEach(nav =>
       nav.classList.remove("active")
     );
-
     item.classList.add("active");
-
     const feature = item.dataset.feature;
     document.getElementById("currentFeature").textContent = feature;
-
-    addMessage("You opened " + feature + ". What would you like to explore?", "ai");
+    addMessage("You opened " + feature + ". Ask a question and I'll look for relevant information.", "ai");
   });
 });
 
 /* CURSOR GLOW */
-
 const glow = document.getElementById("cursorGlow");
-
 document.addEventListener("mousemove", event => {
   glow.style.left = event.clientX + "px";
   glow.style.top = event.clientY + "px";
 });
 </script>
+
 
 </body>
 </html>
